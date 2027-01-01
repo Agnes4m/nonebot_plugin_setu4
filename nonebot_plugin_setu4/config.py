@@ -2,8 +2,8 @@ from pathlib import Path
 from typing import Union
 
 from loguru import logger
-from nonebot import get_driver
-from pydantic import BaseSettings
+from nonebot import get_plugin_config
+from pydantic import BaseModel
 
 DATA_PATH = Path("data/setu4")
 if not DATA_PATH.exists() or not DATA_PATH.is_dir():
@@ -11,10 +11,12 @@ if not DATA_PATH.exists() or not DATA_PATH.is_dir():
     DATA_PATH.mkdir(0o755, parents=True, exist_ok=True)
 
 
-class Config(BaseSettings):
+class Config(BaseModel):
     setu_disable_wlist: bool = False  # 是否禁用白名单检查
     setu_enable_private: bool = False  # 是否允许未在白名单的私聊会话使用
-    setu_save: Union[bool, str] = False  # 保存图片的路径, 默认False, 填.env时候希望收到的是字符串而不是True
+    setu_save: Union[bool, str] = (
+        False  # 保存图片的路径, 默认False, 填.env时候希望收到的是字符串而不是True
+    )
     # 数据库路径, 默认使用github的地址
     database_path: str = "https://raw.githubusercontent.com/Special-Week/nonebot_plugin_setu4/main/nonebot_plugin_setu4/resource/lolicon.db"
 
@@ -23,21 +25,35 @@ class Config(BaseSettings):
     setu_max_num: int = 10  # 最大数量
     group_forward_msg: bool = False
 
-    class Config:
-        extra = "ignore"
 
 
 # 实例化配置对象
-config = Config.parse_obj(get_driver().config)
+config = get_plugin_config(Config)
 
 
 # 规范取值范围
 config.setu_cd = max(0, config.setu_cd)  # setu_cd不能小于0
-config.setu_withdraw_time = max(0, config.setu_withdraw_time)  # 撤回时间不能小于0, 大于100
+config.setu_withdraw_time = max(
+    0, config.setu_withdraw_time
+)  # 撤回时间不能小于0, 大于100
 config.setu_withdraw_time = min(100, config.setu_withdraw_time)
 config.setu_max_num = max(1, config.setu_max_num)  # setu_max_num不能大于1小于25
 config.setu_max_num = min(25, config.setu_max_num)
 
+if isinstance(config.setu_save, str) and config.setu_save.lower() in (
+    "false",
+    "0",
+    "off",
+    "no",
+    "",
+):
+    config.setu_save = False
+if config.setu_save is True or str(config.setu_save).lower() in (
+    "true",
+    "1",
+    "on",
+    "yes",
+):
+    config.setu_save = str(DATA_PATH / "images")
 if isinstance(config.setu_save, str):
     Path(config.setu_save).mkdir(0o755, parents=True, exist_ok=True)
-

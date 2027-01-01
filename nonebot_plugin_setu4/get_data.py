@@ -44,8 +44,7 @@ class GetData:
         """更新数据库中的图片状态为unavailable"""
         conn = sqlite3.connect(self.database_path)
         cur = conn.cursor()
-        sql = f"UPDATE main set status='unavailable' where urls='{urls}'"  # 手搓sql语句
-        cur.execute(sql)  # 执行
+        cur.execute("UPDATE main SET status='unavailable' WHERE urls=?", (urls,))
         conn.commit()  # 提交事务
         conn.close()  # 关闭连接
 
@@ -66,20 +65,21 @@ class GetData:
         data = []
         conn = sqlite3.connect(self.database_path)  # 连接数据库
         cur = conn.cursor()
-        # sql操作,根据keyword和r18进行查询拿到数据
-        if not keywords:
-            sql = f"SELECT pid,title,author,r18,tags,urls from main where r18={r18} and status!='unavailable' order by random() limit {num}"
-        elif len(keywords) == 1:
-            sql = f"SELECT pid,title,author,r18,tags,urls from main where (tags like '%{keywords[0]}%' or title like '%{keywords[0]}%' or author like '%{keywords[0]}%') and r18={r18} and status!='unavailable' order by random() limit {num}"
-        else:  # 多tag的情况下的sql语句
-            tag_sql = "".join(
-                f"tags like '%{i}%'" if i == keywords[-1] else f"tags like '%{i}%' and "
-                for i in keywords
-            )
-            sql = f"SELECT pid,title,author,r18,tags,urls from main where (({tag_sql}) and r18={r18} and status!='unavailable') order by random() limit {num}"
-        db_data = cur.execute(sql).fetchall()
-        # 断开数据库连接
-        conn.close()
+        sql = "SELECT pid,title,author,r18,tags,urls FROM main WHERE r18=? AND status!='unavailable'"
+        args = [int(r18)]
+        if len(keywords) == 1:
+            sql += " AND (tags LIKE ? OR title LIKE ? OR author LIKE ?)"
+            args.extend([f"%{keywords[0]}%"] * 3)
+        else:
+            for tag in keywords:
+                sql += " AND tags LIKE ?"
+                args.append(f"%{tag}%")
+        try:
+            db_data = cur.execute(
+                sql + " ORDER BY random() LIMIT ?", (*args, num)
+            ).fetchall()
+        finally:
+            conn.close()
         # 如果没有返回结果
         if db_data == []:
             raise ValueError(f"图库中没有搜到关于{keywords}的图。")
@@ -128,7 +128,9 @@ class GetData:
         else:
             logger.info(f"图片本地不存在,正在去{setu_proxy}下载")
             content: Union[bytes, int] = await download_pic(setu_url, client)
-            if isinstance(content, int):  # 如果返回的是int, 那么就是状态码, 表示下载失败
+            if isinstance(
+                content, int
+            ):  # 如果返回的是int, 那么就是状态码, 表示下载失败
                 if (
                     content == 404
                 ):  # 如果是404, 404表示文件不存在, 说明作者删除了图片, 那么就把这个url的status改为unavailable, 下次sql操作的时候就不会再拿到这个url了

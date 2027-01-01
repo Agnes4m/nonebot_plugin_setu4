@@ -7,7 +7,8 @@ from typing import Tuple
 
 import nonebot
 from loguru import logger
-from nonebot.adapters import (
+from nonebot.adapters.onebot.v11 import (
+    GroupMessageEvent,
     Bot,
     Event,
     Message,
@@ -15,7 +16,7 @@ from nonebot.adapters import (
 )
 from nonebot.matcher import Matcher
 from nonebot.params import RegexGroup
-from nonebot_plugin_saa import MessageFactory,Image
+
 
 from .get_data import get_data
 from .permission_manager import pm
@@ -23,32 +24,11 @@ from .setu_message import setu_sendmessage
 
 
 class SendSetu:
-    def __init__(self) -> None:
-        ...
-        # ⡆⣐⢕⢕⢕⢕⢕⢕⢕⢕⠅⢗⢕⢕⢕⢕⢕⢕⢕⠕⠕⢕⢕⢕⢕⢕⢕⢕⢕⢕
-        # ⢐⢕⢕⢕⢕⢕⣕⢕⢕⠕⠁⢕⢕⢕⢕⢕⢕⢕⢕⠅⡄⢕⢕⢕⢕⢕⢕⢕⢕⢕
-        # ⢕⢕⢕⢕⢕⠅⢗⢕⠕⣠⠄⣗⢕⢕⠕⢕⢕⢕⠕⢠⣿⠐⢕⢕⢕⠑⢕⢕⠵⢕
-        # ⢕⢕⢕⢕⠁⢜⠕⢁⣴⣿⡇⢓⢕⢵⢐⢕⢕⠕⢁⣾⢿⣧⠑⢕⢕⠄⢑⢕⠅⢕
-        # ⢕⢕⠵⢁⠔⢁⣤⣤⣶⣶⣶⡐⣕⢽⠐⢕⠕⣡⣾⣶⣶⣶⣤⡁⢓⢕⠄⢑⢅⢑
-        # ⠍⣧⠄⣶⣾⣿⣿⣿⣿⣿⣿⣷⣔⢕⢄⢡⣾⣿⣿⣿⣿⣿⣿⣿⣦⡑⢕⢤⠱⢐
-        # ⢠⢕⠅⣾⣿⠋⢿⣿⣿⣿⠉⣿⣿⣷⣦⣶⣽⣿⣿⠈⣿⣿⣿⣿⠏⢹⣷⣷⡅⢐
-        # ⣔⢕⢥⢻⣿⡀⠈⠛⠛⠁⢠⣿⣿⣿⣿⣿⣿⣿⣿⡀⠈⠛⠛⠁⠄⣼⣿⣿⡇⢔
-        # ⢕⢕⢽⢸⢟⢟⢖⢖⢤⣶⡟⢻⣿⡿⠻⣿⣿⡟⢀⣿⣦⢤⢤⢔⢞⢿⢿⣿⠁⢕
-        # ⢕⢕⠅⣐⢕⢕⢕⢕⢕⣿⣿⡄⠛⢀⣦⠈⠛⢁⣼⣿⢗⢕⢕⢕⢕⢕⢕⡏⣘⢕
-        # ⢕⢕⠅⢓⣕⣕⣕⣕⣵⣿⣿⣿⣾⣿⣿⣿⣿⣿⣿⣿⣷⣕⢕⢕⢕⢕⡵⢀⢕⢕
-        # ⢑⢕⠃⡈⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⢃⢕⢕⢕
-        # ⣆⢕⠄⢱⣄⠛⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⢁⢕⢕⠕⢁
-        # ⣿⣦⡀⣿⣿⣷⣶⣬⣍⣛⣛⣛⡛⠿⠿⠿⠛⠛⢛⣛⣉⣭⣤⣂⢜⠕⢑⣡⣴⣿
-
     @staticmethod
     def session_id(event: Event) -> str:
-        """根据会话类型生成session_id, 一般返回str而不是None, 一般消息事件不是私聊就是群聊"""
-        
-        if "_" in event.get_session_id():
-            sesion = event.get_session_id().split("_")
-            return f"group_{sesion[0]}"
-        else:
-            return f"user_{event.get_session_id()}"
+        if isinstance(event, GroupMessageEvent):
+            return f"group_{event.group_id}"
+        return f"user_{event.get_user_id()}"
 
     @staticmethod
     async def setu_handle(
@@ -61,12 +41,8 @@ class SendSetu:
         num = int(sub(r"[张|个|份|x|✖️|×|X|*]", "", args[1])) if args[1] else 1
 
         # 根据会话类型生成session_id
-        if isinstance(event, Event):
-            session_id = f"group_{str(event.get_session_id())}".format
-            user_type = "group"
-        else:
-            session_id = f"user_{str(event.user_id)}"
-            user_type = "private"
+        session_id = SendSetu.session_id(event)
+        user_type = "group" if isinstance(event, GroupMessageEvent) else "private"
 
         # 权限检查
         try:
@@ -113,19 +89,21 @@ class SendSetu:
         # 发送的消息列表
         message_list = []
         for pic in data:
-            # 如果状态为True,说明图片拿到了
             if pic[2]:
-                message_list = [
-                    f"{random.choice(setu_sendmessage)}{flag_log}",
-                    pic[1],
-                    Image(pic[0]),
-                ]  # type: ignore
-                # message_list.append(message)
+                msg = Message(
+                    MessageSegment.text(
+                        f"{random.choice(setu_sendmessage)}{flag_log}{pic[1]}"
+                    )
+                )
+                msg.append(MessageSegment.image(pic[0]))
+                message_list.append(msg)
                 flag_log = ""
-            # 状态为false的消息,图片没拿到
             else:
-                message_list = [pic[0],Image(pic[1])]
-                # message_list.append(message)
+                message_list.append(
+                    Message(MessageSegment.text("图片获取失败，请稍后重试"))
+                )
+        if not message_list:
+            await matcher.finish("没有匹配结果")
 
         # 为后面撤回消息做准备
         setu_msg_id = []
@@ -134,7 +112,7 @@ class SendSetu:
         try:
             start_time = time.time()  # 记录开始发送的时间
             # 如果是群聊并且env设置了群聊转发, 那么就转发
-            if isinstance(event, Event) and pm.group_forward_msg:
+            if isinstance(event, GroupMessageEvent) and pm.group_forward_msg:
                 msgs = [
                     {
                         "type": "node",
@@ -159,8 +137,9 @@ class SendSetu:
             else:
                 # 非群聊直接发送
                 for msg in message_list:
-                    await MessageFactory(msg).send()
-                    # setu_msg_id.append((await MessageFactory(msg).send())["message_id"])
+                    result = await bot.send(event, msg)
+                    if result and "message_id" in result:
+                        setu_msg_id.append(result["message_id"])
                     await asyncio.sleep(0.5)
         except Exception as e:
             logger.warning(repr(e))

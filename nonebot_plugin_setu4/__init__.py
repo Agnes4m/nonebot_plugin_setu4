@@ -3,11 +3,9 @@ from re import I
 
 from nonebot import on_command, on_regex
 from nonebot.permission import SUPERUSER
-from nonebot import require
 from .mamager_handle import manager_handle
 from .send_setu import send_setu
 
-require("nonebot_plugin_saa")
 with contextlib.suppress(Exception):
     from nonebot.plugin import PluginMetadata
     __plugin_meta__ = PluginMetadata(
